@@ -1,4 +1,4 @@
-# SEC+ for Saveetha Learner (v1.7)
+# SEC+ for Saveetha Learner (v1.8)
 
 A Chrome extension that redesigns the centre of learner.saveetha.in. The college's navbar and sidebar stay as they are.
 
@@ -21,6 +21,8 @@ A Chrome extension that redesigns the centre of learner.saveetha.in. The college
 - When a semester ends and the next one starts, the finished semester stays listed with its subjects marked "Results awaited" until MyCamu publishes them.
 - Failed courses show as "Arrear" until you pass them, and the failed attempt shows where it was cleared. Withdrawn courses are shown as withdrawn, not failed, and go back to pending.
 - MyCamu sync: sign in to MyCamu and SEC+ fetches your results in the background. My Subjects updates by itself; the Refresh / Sync now button is always there too.
+
+**Departments with a bundled R2024 curriculum** (credit requirements, course lists, electives, lateral-entry requirements), from each department's Curriculum & Syllabus page on saveetha.ac.in: IT, CSE, CSE (Cyber Security), CSE (IoT), AI & DS, AI & ML, ECE, EEE, Mechanical, Civil, Biomedical, Chemical and Agricultural. EIE and Medical Electronics have not published an R2024 curriculum yet; for them My Subjects shows totals from MyCamu without per-category requirements. Courses with credits and a grade that are not in your curriculum count as open electives.
 
 **Bookings**
 - Grouped as Your bookings, Open for booking, Opening soon, Full and Closed (the last two folded away).

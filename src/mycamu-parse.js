@@ -54,6 +54,22 @@
   // "2025-26 ODD-T2" → 2 (the enrollment inside a semester); 0 when the label has none
   function termPart(label) { const m = /\bT(?:ERM)?\s*-?\s*(\d)\b/i.exec(String(label || '')); return m ? +m[1] : 0; }
 
+  // A course's category, if MyCamu's result row names one. Only fields whose name suggests a category or type are
+  // read, and only values that clearly name a category count, so a title like "Professional Ethics" never matches.
+  const CAT_RULES = [
+    [/^(hs|hsmc|hss)$|humanit/i, 'HS'], [/^(bs|bsc)$|basic\s*science/i, 'BS'], [/^(es|esc)$|engineering\s*science/i, 'ES'],
+    [/^(pc|pcc)$|(professional|programme|program)\s*core/i, 'PC'], [/^(pe|pec)$|(professional|programme|program)\s*elective/i, 'PE'],
+    [/^(oe|oec)$|open\s*elective/i, 'OE'], [/^eec$|employability/i, 'EEC'], [/^(mc|ac)$|mandatory|audit/i, 'MC']
+  ];
+  function categoryOf(e) {
+    for (const [k, v] of Object.entries(e || {})) {
+      if (typeof v !== 'string' || !/cat|ctg|categ|grp|group|typ|type/i.test(k) || v.length > 60) continue;
+      const t = v.trim(), hit = CAT_RULES.find(([rx]) => rx.test(t));
+      if (hit) return hit[1];
+    }
+    return '';
+  }
+
   function parseResult(hdr, detail) {
     const d = detail || {};
     const when = examMonth(hdr.ExMnth || d.ExMnth);
@@ -69,6 +85,7 @@
         code, title: str(e.exmNm), credits: num(e.crdt) || 0, grade,
         points: num(e.grdPnt), passed, absent: e.IsAbs === true, status,
         withdrawn: !passed && (grade === 'WD' || /withdr/i.test(status)),
+        category: categoryOf(e),
         attempt: str(e.attmptNm, 20), forSem: str(e.refSemNm, 20)
       });
     });
@@ -163,7 +180,7 @@
     const last = semesters[semesters.length - 1];
     const profile = found.profile || {};
     return {
-      v: 3, at: Date.now(), source: 'final-results', profile: found.profile,
+      v: 4, at: Date.now(), source: 'final-results', profile: found.profile,
       totals: { required, earned, enrolledNow },
       cgpa: last ? last.cgpa : null,
       enrolled,
@@ -209,5 +226,5 @@
     };
   }
 
-  root.SecPlusMyCamu = { pickIds, parseResult, groupSemesters, syncAll, mergeEnrollments, rememberEnrollments, postFrom, examMonth, halfKey, halfName, termPart, BASE };
+  root.SecPlusMyCamu = { pickIds, parseResult, categoryOf, groupSemesters, syncAll, mergeEnrollments, rememberEnrollments, postFrom, examMonth, halfKey, halfName, termPart, BASE };
 })();

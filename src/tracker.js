@@ -13,8 +13,7 @@
     HS: 'Humanities and social sciences', BS: 'Basic sciences', ES: 'Engineering sciences', PC: 'Professional core',
     PE: 'Professional electives', OE: 'Open electives', EEC: 'Employability enhancement', MC: 'Mandatory courses', Other: 'Other courses'
   };
-  const DEPT_BY_CODE = { IT: '22', CSE: '04' };
-  const DATA_VERSION = 3;              // shape of the saved MyCamu summary (see mycamu-parse.js)
+  const DATA_VERSION = 4;              // shape of the saved MyCamu summary (see mycamu-parse.js)
   const DAY = 864e5;
 
   const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -30,17 +29,44 @@
     const m = /Ref\d?\s*:\s*(\d{12})\b/.exec(t) || /\b(2122\d{8})\b/.exec(t);
     return m ? m[1] : '';
   }
+  // Which bundled curriculum is yours. MyCamu's department code decides when MyCamu is connected; the
+  // register number is used only without it. A department that is not bundled gets no curriculum at all,
+  // never another department's (an ECE number could otherwise match CSE's digits by chance).
+  // The department: MyCamu's department code or name when MyCamu is connected, otherwise the two-digit
+  // department code in the register number (2122 YY DD ...). Keys of S.CURRICULUM.depts are those codes.
+  const squash = t => String(t || '').toUpperCase().replace(/^B\.?\s*(E|TECH)\.?\s+/, '').replace(/[^A-Z0-9&]/g, '');
+  function deptKey(mc) {
+    const C = S.CURRICULUM, p = (mc && mc.profile) || {};
+    const code = squash(p.deptCode), name = squash(p.deptName);
+    const keys = Object.keys(C.depts);
+    const hit = (code && keys.find(k => (C.depts[k].aliases || [C.depts[k].short]).some(a => squash(a) === code)))
+      || (name && keys.find(k => squash(C.depts[k].name) === name));
+    if (hit) return hit;
+    const reg = p.reg || registerFromSidebar();
+    return reg && /^\d{12}$/.test(reg) ? reg.slice(6, 8) : '';
+  }
   function curriculum(mc) {
     const C = S.CURRICULUM; if (!C) return null;
-    const fromMycamu = mc && mc.profile && DEPT_BY_CODE[String(mc.profile.deptCode).toUpperCase()];
+    const key = deptKey(mc);
+    if (!key || !C.depts[key]) return null;
     const reg = (mc && mc.profile && mc.profile.reg) || registerFromSidebar();
-    const key = fromMycamu || (reg ? reg.slice(6, 8) : '');
-    if (!C.depts[key]) return null;
     if (reg && +reg.slice(4, 6) < 24) return null;          // earlier regulations are not bundled
+    const dept = C.depts[key];
+    // Lateral entry: MyCamu's credits-to-graduate equals the curriculum's lateral-entry total.
+    const required = mc && mc.totals && mc.totals.required;
+    const le = !!(dept.reqLE && dept.totalLE && required === dept.totalLE && dept.totalLE !== dept.total);
+    const exempt = new Set(le ? dept.leExempt || [] : []);
+    const electives = dept.electives || {};
+    const courses = dept.courses.filter(c => !exempt.has(c[1]));   // what is left to take; exempt courses still keep their category
     const byTitle = new Map(), byCode = new Map();
-    C.depts[key].courses.forEach(([cat, code, title, credits, cgpa]) => { const v = { cat, code, title, credits, cgpa }; byTitle.set(norm(title), v); byCode.set(code, v); });
-    Object.entries(C.electives || {}).forEach(([code, [title, credits]]) => { if (!byCode.has(code)) { const v = { cat: 'PE', code, title, credits, cgpa: true }; byCode.set(code, v); if (!byTitle.has(norm(title))) byTitle.set(norm(title), v); } });
-    return Object.assign({ key, byTitle, byCode }, C.depts[key]);
+    dept.courses.forEach(([cat, code, title, credits, cgpa]) => { const v = { cat, code, title, credits, cgpa }; byTitle.set(norm(title), v); byCode.set(code, v); });
+    Object.entries(electives).forEach(([code, [title, credits]]) => { if (!byCode.has(code)) { const v = { cat: 'PE', code, title, credits, cgpa: true }; byCode.set(code, v); if (!byTitle.has(norm(title))) byTitle.set(norm(title), v); } });
+    return Object.assign({}, dept, { key, byTitle, byCode, electives, courses, le, req: le ? dept.reqLE : dept.req, total: le ? dept.totalLE : dept.total });
+  }
+  // Name of a department whose curriculum the college has not published, for the note on the page.
+  function unpublished(mc) {
+    const C = S.CURRICULUM, key = C ? deptKey(mc) : '';
+    return key && C.notPublished && C.notPublished[key] ? C.notPublished[key].name : '';
   }
   const lookup = (cur, c) => cur && (cur.byCode.get(c.code) || cur.byTitle.get(norm(c.title)));
   const courseKey = (cur, c) => (lookup(cur, c) || {}).code || c.code;   // one name per course, whatever code a source uses
@@ -88,6 +114,9 @@
       const m = lookup(cur, c);
       if ((!c.category || c.category === 'Other') && m) c.category = m.cat;
       if (m && m.cgpa === false) c.inGpa = false;
+      // Not in your curriculum and MyCamu gives no category, but it has credits and a grade: an open elective,
+      // counted with MyCamu's credits. Only when your curriculum is known; otherwise every course would qualify.
+      if (cur && !m && (!c.category || c.category === 'Other') && +c.credits > 0 && c.grade) { c.category = 'OE'; c.inferredOE = true; }
       if (!CATS.includes(c.category)) c.category = 'Other';
     });
 
@@ -98,9 +127,10 @@
     let earnedCalc = 0;
     best.forEach(c => { if (c.passed && c.grade) { byCat[c.category] += +c.credits || 0; earnedCalc += +c.credits || 0; } });
 
+    // Requirements: your curriculum's, or the numbers you typed in settings. Never IT's defaults for another department.
     const useCur = cur && !s.creditReqCustom;
-    const req = useCur ? cur.req : s.creditReq;
-    const total = (mc && mc.totals.required) || (useCur ? cur.total : (+s.creditTotal || 0));
+    const req = useCur ? cur.req : s.creditReqCustom ? s.creditReq : {};
+    const total = (mc && mc.totals.required) || (useCur ? cur.total : s.creditReqCustom ? (+s.creditTotal || 0) : 0);
     const earned = mc && mc.totals.earned != null ? mc.totals.earned : earnedCalc;
     let cgpa = mc && mc.cgpa != null ? mc.cgpa : null;
     if (cgpa == null) {
@@ -208,7 +238,7 @@
     m.enrolled.forEach(e => add(e.cat, e.code, e.title, e.credits));
     m.semList.forEach(x => x.waiting.forEach(e => add(e.cat, e.code, e.title, e.credits)));
     // electives you could still choose
-    if (m.cur) Object.entries(S.CURRICULUM.electives || {}).forEach(([code, [title, cr]]) => add('PE', code, title, cr, true));
+    if (m.cur) Object.entries(m.cur.electives || {}).forEach(([code, [title, cr]]) => add('PE', code, title, cr, true));
     Object.values(byCat).forEach(list => list.sort((a, b) => ORDER[a.state] - ORDER[b.state]));
 
     const toggleMark = async row => {
@@ -225,7 +255,10 @@
         icon(marked[r.code] ? 'bookmark-check-fill' : 'bookmark'), marked[r.code] ? ' Marked' : ' Mark');
     };
     // completed courses carry the semester they were passed in, next to the name
-    const semTag = r => { const c = r.state === 'done' && m.passed.get(r.code); return c && c.sem ? tag(`Sem ${c.sem}`) : null; };
+    const semTag = r => {
+      const c = (r.state === 'done' && m.passed.get(r.code)) || (r.state === 'arrear' && m.arrears.get(r.code));
+      return c ? [c.sem && r.state === 'done' ? tag(`Sem ${c.sem}`) : null, c.inferredOE ? tag('Not in curriculum, counted as OE') : null] : null;
+    };
     const row = (r, more) => h('li', { class: 'is-' + r.state + (marked[r.code] ? ' is-marked' : ''), hidden: more || null, dataset: { q: (r.code + ' ' + r.title).toLowerCase(), more: more ? '1' : '' } },
       h('span', { class: 'spx-curr-code', text: r.code }), h('span', { class: 'spx-curr-title' }, r.title, semTag(r)), h('span', { class: 'spx-curr-cr', text: r.cr != null ? `${r.cr} cr` : '' }), stateCell(r));
     const LIMIT = 10;                    // electives: show 10 (plus any you have taken), the rest behind "View all"
@@ -245,7 +278,7 @@
       const shown = k === 'PE' ? Math.max(LIMIT, list.length - n('todo')) : list.length;
       const extra = list.length - shown;
       const d = h('details', { class: 'spx-curr', open: busy || (k !== 'PE' && k !== 'Other' && left > 0) ? true : null },
-        h('summary', null, h('span', { class: 'spx-cat-code', text: k === 'Other' ? '—' : k }), h('span', { text: CAT_NAMES[k] }), h('span', { class: 'spx-curr-count', text: [parts.join(', '), credit].filter(Boolean).join('; ') })),
+        h('summary', null, h('span', { class: 'spx-cat-code', text: k === 'Other' ? '—' : k }), h('span', { text: k === 'Other' && !m.cur && Object.keys(byCat).length === 1 ? 'All courses' : CAT_NAMES[k] }), h('span', { class: 'spx-curr-count', text: [parts.join(', '), credit].filter(Boolean).join('; ') })),
         h('ul', null, list.map((r, i) => row(r, i >= shown))));
       if (extra > 0) {
         const btn = h('button', { type: 'button', class: 'spx-textbtn spx-curr-more', 'aria-expanded': 'false' });
@@ -400,7 +433,9 @@
       head, connect, figures,
       section('categories', 'Credits by category', remainingCats ? `${remainingCats} categories still open` : 'All categories complete', isOpen('categories', true),
         h('div', { class: 'spx-chartbox' }, categoryChart(m)), categoryTable(m),
-        m.cur ? h('p', { class: 'spx-sub spx-note', text: `Requirements from the ${m.cur.reg} ${m.cur.short} curriculum. Degree total from MyCamu.` }) : null),
+        h('p', { class: 'spx-sub spx-note', text: m.cur
+          ? `Requirements from the ${m.cur.reg} ${m.cur.name} curriculum${m.cur.le ? ', lateral entry' : ''}. Degree total from MyCamu.`
+          : `${unpublished(mc) ? `The college has not published the R2024 curriculum for ${unpublished(mc)} yet` : `SEC+ does not have the curriculum for ${mc && mc.profile && mc.profile.deptName ? mc.profile.deptName : 'your department'}`}, so credits required per category are not shown${m.byCat.Other ? ', and courses MyCamu does not label with a category are counted under —' : ''}. Your degree total and completed credits come from MyCamu and are correct.` })),
       section('enrolled', 'Enrolled this semester', m.enrolled.length ? `${m.enrolled.length} courses${enrolledCredits ? `, ${fmt(enrolledCredits)} credits` : ''}, from your MyCamu timetable` : (mc ? 'Nothing on your MyCamu timetable yet' : 'Connect MyCamu'), isOpen('enrolled', true), enrolledBlock(m)),
       section('curriculum', 'Curriculum', curr.meta, isOpen('curriculum', true), ...curr.body),
       section('results', 'Semester results', resultsMeta, isOpen('results', true),
