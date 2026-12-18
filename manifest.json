@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SEC+ for Saveetha Learner",
   "short_name": "SEC+",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "A cleaner Saveetha learner portal: timeline schedule, OTP and feedback right on each class, attendance %, smarter bookings, and a credits and CGPA tracker.",
   "icons": {
     "16": "icons/icon16.png",

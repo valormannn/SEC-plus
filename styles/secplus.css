@@ -373,7 +373,8 @@ textarea.spx-input { height: auto; padding: 8px 10px; width: 100%; resize: verti
 .spx-curr li.is-done .spx-curr-state { color: var(--ok); }
 .spx-curr li.is-now .spx-curr-state { color: var(--accent); }
 .spx-curr li.is-wait .spx-curr-state { color: var(--accent-ink); }
-.spx-curr li[hidden] { display: none; }
+.spx-entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 10px; border-top: 1px solid var(--rule-2); }
+.spx-entry strong { color: var(--ink); font-weight: 600; }
 .spx-curr-more { display: inline-flex; align-items: center; gap: 4px; margin: 2px 16px 12px; }
 .spx-curr-more[hidden] { display: none; }
 .spx-curr-title .spx-tag { margin-left: 8px; }
