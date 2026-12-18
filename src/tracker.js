@@ -86,7 +86,15 @@
       [code, old].forEach(k => { if (k && !oeByCode.has(k)) oeByCode.set(k, v); });
       if (!oeByTitle.has(norm(title))) oeByTitle.set(norm(title), v);
     });
-    return Object.assign({}, dept, { key, byTitle, byCode, oeByCode, oeByTitle, electives, courses, le, entryHow: entry.how, req: le ? dept.reqLE : dept.req, total: le ? dept.totalLE : dept.total });
+    // MyCamu's credits-to-graduate is what the college checks. When it differs from the published curriculum by a
+    // credit or two, the difference goes to Mandatory courses: that is the line the college's own revisions changed
+    // (IT, CSE, AI & DS and AI & ML went from MC 4 to MC 3 in Nov 2026 while MyCamu kept the old total).
+    let req = Object.assign({}, le ? dept.reqLE : dept.req), total = le ? dept.totalLE : dept.total, adjusted = 0;
+    const camu = mc && mc.totals && +mc.totals.required;
+    if (camu && camu !== total && Math.abs(camu - total) <= 2 && (req.MC || 0) + camu - total >= 0) {
+      adjusted = camu - total; req.MC = (req.MC || 0) + adjusted; total = camu;
+    }
+    return Object.assign({}, dept, { key, byTitle, byCode, oeByCode, oeByTitle, electives, courses, le, entryHow: entry.how, req, total, published: le ? dept.totalLE : dept.total, adjusted });
   }
   // Name of a department whose curriculum the college has not published, for the note on the page.
   function unpublished(mc) {
@@ -478,9 +486,11 @@
         h('div', { class: 'spx-chartbox' }, categoryChart(m)), categoryTable(m),
         h('p', { class: 'spx-sub spx-note', text: m.cur
           ? `Requirements from the ${m.cur.reg} ${m.cur.name} curriculum${m.cur.le ? ', lateral entry' : ''}. Degree total from MyCamu.` +
-            (mc && mc.totals.required && mc.totals.required !== m.cur.total
-              ? ` MyCamu asks for ${fmt(mc.totals.required)} credits to graduate, but the published curriculum adds up to ${fmt(m.cur.total)}; SEC+ goes by MyCamu, since that is what the college checks.`
-              : '')
+            (m.cur.adjusted
+              ? ` MyCamu asks for ${fmt(m.cur.total)} credits to graduate and the published curriculum for ${fmt(m.cur.published)}; SEC+ goes by MyCamu and counts the difference under Mandatory courses (MC ${m.cur.req.MC}).`
+              : mc && mc.totals.required && mc.totals.required !== m.cur.total
+                ? ` MyCamu asks for ${fmt(mc.totals.required)} credits to graduate, but the published curriculum adds up to ${fmt(m.cur.total)}; SEC+ goes by MyCamu, since that is what the college checks.`
+                : '')
           : `${unpublished(mc) ? `The college has not published the R2024 curriculum for ${unpublished(mc)} yet` : `SEC+ does not have the curriculum for ${mc && mc.profile && mc.profile.deptName ? mc.profile.deptName : 'your department'}`}, so credits required per category are not shown${m.byCat.Other ? ', and courses MyCamu does not label with a category are counted under —' : ''}. Your degree total and completed credits come from MyCamu and are correct.` }),
         m.cur && m.cur.reqLE ? entryControl(m.cur, s) : null),
       section('enrolled', 'Enrolled this semester', m.enrolled.length ? `${m.enrolled.length} courses${enrolledCredits ? `, ${fmt(enrolledCredits)} credits` : ''}, from your MyCamu timetable` : (mc ? 'Nothing on your MyCamu timetable yet' : 'Connect MyCamu'), isOpen('enrolled', true), enrolledBlock(m)),
@@ -543,7 +553,7 @@
     const main = document.querySelector('main');
     const container = main && (main.querySelector('.container-fluid, .container') || main);
     if (!container) return;
-    host = h('div', { class: 'spx-subjects-host' });
+    host = h('div', { class: 'spx-subjects-host spx-page-host' });
     container.prepend(host);
     // SEC+ 1.6.0 kept a history read from the portal's cards; enrollments now come from MyCamu only.
     try { if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local.remove) chrome.storage.local.remove('enrollments'); } catch { /* ignore */ }
@@ -551,7 +561,7 @@
     const apply = () => {
       const on = isOn();
       host.hidden = !on;
-      document.documentElement.classList.toggle('spx-mysubjects', on);
+      document.documentElement.classList.toggle('spx-page-on', on);
       if (on) { hideRest(); render(); refresh(false); } else showRest();
     };
     apply();

@@ -20,7 +20,7 @@
     feedbackComment: 'Good',
     feedbackAuto: false,         // submit the default feedback by itself when it opens
     countMedicalLeave: false,    // show a second % that counts ML/OD as present
-    attendanceTarget: 75,
+    attendanceTarget: 80,        // the college's requirement; fixed, not a setting
     mycamuAutoSync: true,
     folds: {},
     markedCourses: {},           // courses planned for the next enrollment                   // which My Subjects sections are open        // copy course tables from MyCamu pages you open
@@ -70,6 +70,7 @@
     // merge nested objects so new keys keep defaults
     settingsCache.creditReq = Object.assign(clone(DEFAULTS.creditReq), (settings || {}).creditReq || {});
     settingsCache.gradePoints = Object.assign(clone(DEFAULTS.gradePoints), (settings || {}).gradePoints || {});
+    settingsCache.attendanceTarget = DEFAULTS.attendanceTarget;   // 80%, whatever an older version saved (it used to be 75)
     return settingsCache;
   }
 

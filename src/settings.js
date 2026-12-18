@@ -107,7 +107,6 @@
         h('section', null, h('h3', { text: 'Schedule' }),
           toggle('scheduleView', 'Agenda view', 'Replace the college\'s cards with the agenda.'),
           toggle('showHidden', 'Show hidden items', 'Hidden subjects appear faded so you can bring them back.'),
-          number('attendanceTarget', 'Attendance target', 'Used for colours and the "you can miss" figure.', 50, 100),
           toggle('countMedicalLeave', 'Also show % with medical leave', 'Adds a second figure that counts medical leave and on duty as present.')),
         h('section', null, h('h3', { text: 'Feedback' }),
           select('feedbackRating', 'Default rating', null, [[5, '5 stars'], [4, '4 stars'], [3, '3 stars'], [2, '2 stars'], [1, '1 star']], v => +v),

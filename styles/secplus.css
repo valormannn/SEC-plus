@@ -7,12 +7,14 @@
 
 .sp-orig-hidden { display: none !important; }
 
-/* My Subjects open (html.spx-mysubjects): in the content area, show only SEC+'s view and the elements that
- * hold it. A stylesheet rule, so the portal re-rendering its heading or rewriting classes cannot bring it back. */
-html.spx-mysubjects main *:not(.spx-subjects-host, .spx-subjects-host *, :has(.spx-subjects-host)),
-html.spx-mysubjects #layoutSidenav_content > :not(main, :has(.spx-subjects-host)),
-html.spx-mysubjects main ~ :not(.spx, script, style, link, nav, aside, .navbar, .sidebar, #layoutSidenav_nav, :has(.spx-subjects-host, nav, .navbar, .sidebar, #layoutSidenav_nav)),
-html.spx-mysubjects body > footer { display: none !important; }
+/* A SEC+ page is open (html.spx-page-on: My Subjects, Bookings): in the content area, show only SEC+'s view
+ * (.spx-page-host) and the elements that hold it, so the portal's own heading ("Subjects Learning", "Event Session
+ * Booking") and footer stay hidden. A stylesheet rule, so the portal re-rendering or rewriting classes cannot undo it.
+ * The portal's popups and messages (.modal, .alert, .toast) are left alone so confirmations still show. */
+html.spx-page-on main *:not(.spx-page-host, .spx-page-host *, :has(.spx-page-host), .modal, .modal *, .modal-backdrop, .alert, .alert *, .toast, .toast *, :has(.modal, .alert, .toast)),
+html.spx-page-on #layoutSidenav_content > :not(main, :has(.spx-page-host)),
+html.spx-page-on main ~ :not(.spx, script, style, link, nav, aside, .navbar, .sidebar, #layoutSidenav_nav, .modal, .modal-backdrop, :has(.spx-page-host, nav, .navbar, .sidebar, #layoutSidenav_nav, .modal)),
+html.spx-page-on body > footer { display: none !important; }
 
 .spx {
   --ink: #17212b;

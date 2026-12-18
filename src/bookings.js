@@ -90,8 +90,10 @@
     let sortBy = SORTS.some(x => x[0] === s0.bookingsSort) ? s0.bookingsSort : 'date';
     let hideUnavailable = s0.bookingsHideClosed !== false;
     let mine = new Set();
-    const root = h('section', { class: 'spx spx-bk2', 'aria-label': 'Bookings' });
+    const root = h('section', { class: 'spx spx-bk2 spx-page-host', 'aria-label': 'Bookings' });
     container.prepend(root);
+    // Hide everything else in the content area, including the portal's "Event Session Booking" heading and the footer.
+    document.documentElement.classList.add('spx-page-on');
 
     const go = params => {
       const u = new URL(location.href);
