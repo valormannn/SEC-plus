@@ -51,9 +51,7 @@
   // Lateral entry students join in the second year, so their first published exam is about a year after their
   // batch's first one. Batch 24 (register 2122 24 ...): regular students first sit exams in Dec 2024 / Jan 2025;
   // lateral entry students not before Aug 2025. With no results yet there is nothing to go on, so: regular.
-  function entryOf(mc, s) {
-    const choice = s && s.entryType;
-    if (choice === 'regular' || choice === 'lateral') return { le: choice === 'lateral', how: 'set by you' };
+  function entryOf(mc) {
     const reg = (mc && mc.profile && mc.profile.reg) || registerFromSidebar();
     const first = mc && mc.semesters && mc.semesters.length ? String(mc.semesters[0].examMonth || '') : '';
     if (!/^\d{12}$/.test(reg) || !/^\d{4}-\d{2}/.test(first)) return { le: false, how: 'no results yet' };
@@ -62,14 +60,14 @@
     return { le, how: `first exams ${mc.semesters[0].exam || first.slice(0, 7)}, batch ${batch}` };
   }
 
-  function curriculum(mc, s) {
+  function curriculum(mc) {
     const C = S.CURRICULUM; if (!C) return null;
     const key = deptKey(mc);
     if (!key || !C.depts[key]) return null;
     const reg = (mc && mc.profile && mc.profile.reg) || registerFromSidebar();
     if (reg && +reg.slice(4, 6) < 24) return null;          // earlier regulations are not bundled
     const dept = C.depts[key];
-    const entry = entryOf(mc, s);
+    const entry = entryOf(mc);
     const le = !!(entry.le && dept.reqLE && dept.totalLE);
     const exempt = new Set(le ? dept.leExempt || [] : []);
     const electives = dept.electives || {};
@@ -86,15 +84,10 @@
       [code, old].forEach(k => { if (k && !oeByCode.has(k)) oeByCode.set(k, v); });
       if (!oeByTitle.has(norm(title))) oeByTitle.set(norm(title), v);
     });
-    // MyCamu's credits-to-graduate is what the college checks. When it differs from the published curriculum by a
-    // credit or two, the difference goes to Mandatory courses: that is the line the college's own revisions changed
-    // (IT, CSE, AI & DS and AI & ML went from MC 4 to MC 3 in Nov 2026 while MyCamu kept the old total).
-    let req = Object.assign({}, le ? dept.reqLE : dept.req), total = le ? dept.totalLE : dept.total, adjusted = 0;
-    const camu = mc && mc.totals && +mc.totals.required;
-    if (camu && camu !== total && Math.abs(camu - total) <= 2 && (req.MC || 0) + camu - total >= 0) {
-      adjusted = camu - total; req.MC = (req.MC || 0) + adjusted; total = camu;
-    }
-    return Object.assign({}, dept, { key, byTitle, byCode, oeByCode, oeByTitle, electives, courses, le, entryHow: entry.how, req, total, published: le ? dept.totalLE : dept.total, adjusted });
+    // The bundled curriculum decides the requirements and the degree total. MyCamu's transcript field (GrdCredit) is
+    // not reliable for this: for IT it reports 166 (the Nov 2026 PDF) while MyCamu itself shows 167 (MC 4).
+    return Object.assign({}, dept, { key, byTitle, byCode, oeByCode, oeByTitle, electives, courses, le, entryHow: entry.how,
+      req: Object.assign({}, le ? dept.reqLE : dept.req), total: le ? dept.totalLE : dept.total });
   }
   // Name of a department whose curriculum the college has not published, for the note on the page.
   function unpublished(mc) {
@@ -146,7 +139,7 @@
 
   // ---------------------------------------------------------------- model
   function model(s, mc, history) {
-    const cur = curriculum(mc, s);
+    const cur = curriculum(mc);
     const sems = mc ? mc.semesters : [];
     const courses = [];
     sems.forEach(sem => sem.courses.forEach(c => courses.push(Object.assign({ source: 'mycamu', semLabel: `${sem.name} ${sem.year}` }, c, { sem: sem.n }))));
@@ -171,7 +164,8 @@
     // Requirements: your curriculum's, or the numbers you typed in settings. Never IT's defaults for another department.
     const useCur = cur && !s.creditReqCustom;
     const req = useCur ? cur.req : s.creditReqCustom ? s.creditReq : {};
-    const total = (mc && mc.totals.required) || (useCur ? cur.total : s.creditReqCustom ? (+s.creditTotal || 0) : 0);
+    // Curriculum first (IT: 167); MyCamu's transcript figure only for a department SEC+ has no curriculum for.
+    const total = useCur ? cur.total : s.creditReqCustom ? (+s.creditTotal || 0) : ((mc && mc.totals.required) || 0);
     const earned = mc && mc.totals.earned != null ? mc.totals.earned : earnedCalc;
     let cgpa = mc && mc.cgpa != null ? mc.cgpa : null;
     if (cgpa == null) {
@@ -218,7 +212,7 @@
   };
 
   function categoryChart(m) {
-    const cats = CATS.filter(k => k !== 'Other' && k !== 'MC' && ((+m.req[k] || 0) > 0 || m.byCat[k]));
+    const cats = CATS.filter(k => k !== 'Other' && ((+m.req[k] || 0) > 0 || m.byCat[k]));
     if (m.byCat.Other) cats.push('Other');
     return h('div', { class: 'spx-hbars', role: 'img', 'aria-label': 'Credits completed against credits required, by category' },
       cats.map(k => {
@@ -414,16 +408,6 @@
     });
   }
 
-  // Regular or lateral entry: shows how SEC+ decided, and lets you set it yourself.
-  function entryControl(cur, s) {
-    const choice = s.entryType === 'regular' || s.entryType === 'lateral' ? s.entryType : 'auto';
-    const pick = async v => { await S.saveSettings({ entryType: v }); render(); };
-    const btn = (v, label) => h('button', { type: 'button', class: choice === v ? 'is-on' : '', 'aria-pressed': String(choice === v), onclick: () => pick(v) }, label);
-    return h('div', { class: 'spx-entry' },
-      h('span', { class: 'spx-sub' }, h('strong', { text: cur.le ? 'Lateral entry' : 'Regular entry' }), ` (${cur.entryHow}).`),
-      h('div', { class: 'spx-seg', role: 'group', 'aria-label': 'Entry type' }, btn('auto', 'Auto'), btn('regular', 'Regular'), btn('lateral', 'Lateral entry')));
-  }
-
   // ---------------------------------------------------------------- render
   let host = null, syncing = false;
   async function render() {
@@ -484,15 +468,8 @@
       head, connect, figures,
       section('categories', 'Credits by category', remainingCats ? `${remainingCats} categories still open` : 'All categories complete', isOpen('categories', true),
         h('div', { class: 'spx-chartbox' }, categoryChart(m)), categoryTable(m),
-        h('p', { class: 'spx-sub spx-note', text: m.cur
-          ? `Requirements from the ${m.cur.reg} ${m.cur.name} curriculum${m.cur.le ? ', lateral entry' : ''}. Degree total from MyCamu.` +
-            (m.cur.adjusted
-              ? ` MyCamu asks for ${fmt(m.cur.total)} credits to graduate and the published curriculum for ${fmt(m.cur.published)}; SEC+ goes by MyCamu and counts the difference under Mandatory courses (MC ${m.cur.req.MC}).`
-              : mc && mc.totals.required && mc.totals.required !== m.cur.total
-                ? ` MyCamu asks for ${fmt(mc.totals.required)} credits to graduate, but the published curriculum adds up to ${fmt(m.cur.total)}; SEC+ goes by MyCamu, since that is what the college checks.`
-                : '')
-          : `${unpublished(mc) ? `The college has not published the R2024 curriculum for ${unpublished(mc)} yet` : `SEC+ does not have the curriculum for ${mc && mc.profile && mc.profile.deptName ? mc.profile.deptName : 'your department'}`}, so credits required per category are not shown${m.byCat.Other ? ', and courses MyCamu does not label with a category are counted under —' : ''}. Your degree total and completed credits come from MyCamu and are correct.` }),
-        m.cur && m.cur.reqLE ? entryControl(m.cur, s) : null),
+        // Only for a department without a bundled curriculum, to explain the missing requirements.
+        m.cur ? null : h('p', { class: 'spx-sub spx-note', text: `${unpublished(mc) ? `The college has not published the R2024 curriculum for ${unpublished(mc)} yet` : `SEC+ does not have the curriculum for ${mc && mc.profile && mc.profile.deptName ? mc.profile.deptName : 'your department'}`}, so credits required per category are not shown${m.byCat.Other ? ', and courses MyCamu does not label with a category are counted under —' : ''}. Your degree total and completed credits come from MyCamu and are correct.` })),
       section('enrolled', 'Enrolled this semester', m.enrolled.length ? `${m.enrolled.length} courses${enrolledCredits ? `, ${fmt(enrolledCredits)} credits` : ''}, from your MyCamu timetable` : (mc ? 'Nothing on your MyCamu timetable yet' : 'Connect MyCamu'), isOpen('enrolled', true), enrolledBlock(m)),
       section('curriculum', 'Curriculum', curr.meta, isOpen('curriculum', true), ...curr.body),
       section('results', 'Semester results', resultsMeta, isOpen('results', true),
